@@ -1,6 +1,6 @@
 import { execSync } from 'child_process';
 import KongOctokit from './kong_octokit';
-import simpleGit, { SimpleGit } from 'simple-git';
+import { SimpleGit, simpleGit } from 'simple-git';
 import { createGitRepoUrl } from './helpers';
 import { ActionArgs } from './release';
 

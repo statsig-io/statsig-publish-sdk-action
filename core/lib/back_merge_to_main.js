@@ -14,7 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const child_process_1 = require("child_process");
 const kong_octokit_1 = __importDefault(require("./kong_octokit"));
-const simple_git_1 = __importDefault(require("simple-git"));
+const simple_git_1 = require("simple-git");
 const helpers_1 = require("./helpers");
 function backMergeToMain(args) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -24,7 +24,7 @@ function backMergeToMain(args) {
             return;
         }
         const token = yield kong_octokit_1.default.token();
-        const git = (0, simple_git_1.default)();
+        const git = (0, simple_git_1.simpleGit)();
         const dir = process.cwd() + '/private-sdk-back-merge';
         yield git
             .clone((0, helpers_1.createGitRepoUrl)(token, args.privateRepo), dir)
