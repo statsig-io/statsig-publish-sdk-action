@@ -27,7 +27,7 @@
     "@octokit/auth-app": "^5.0.6",
     "@octokit/rest": "^19.0.13",
     "python-shell": "^5.0.0",
-    "simple-git": "^3.19.0"
+    "simple-git": "^4.1.0"
   },
   "devDependencies": {
     "@types/node": "^18.16.3",
