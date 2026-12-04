@@ -36,16 +36,25 @@ function backMergeToMain(args) {
         yield git.fetch('origin');
         yield git.checkout('main');
         yield git.pull('origin', 'main');
-        (0, child_process_1.execSync)('pnpm install --dir cli', { cwd: dir, stdio: 'inherit' });
+        (0, child_process_1.execFileSync)('pnpm', ['install', '--dir', 'cli'], {
+            cwd: dir,
+            stdio: 'inherit'
+        });
+        if (!/^v?[0-9][0-9A-Za-z.+-]*$/.test(args.version)) {
+            throw new Error('Invalid release version');
+        }
         const tagToBump = generateTagToBump(args.version);
-        (0, child_process_1.execSync)(`./tore bump-version ${tagToBump} --create-branch`, { cwd: dir, stdio: 'inherit' });
+        (0, child_process_1.execFileSync)('./tore', ['bump-version', tagToBump, '--create-branch'], {
+            cwd: dir,
+            stdio: 'inherit'
+        });
         console.log('Merging release branch back to main');
-        (0, child_process_1.execSync)('./tore merge-to-main', { cwd: dir, stdio: 'inherit' });
+        (0, child_process_1.execFileSync)('./tore', ['merge-to-main'], { cwd: dir, stdio: 'inherit' });
     });
 }
 exports.default = backMergeToMain;
 function generateTagToBump(tag) {
-    if (tag.startsWith("v")) {
+    if (tag.startsWith('v')) {
         tag = tag.substring(1);
     }
     const rcMatch = tag.match(/^(.*)-rc\.(\d+)$/);

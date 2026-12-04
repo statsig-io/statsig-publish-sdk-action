@@ -31,58 +31,46 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __asyncValues = (this && this.__asyncValues) || function (o) {
-    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
-    var m = o[Symbol.asyncIterator], i;
-    return m ? m.call(o) : (o = typeof __values === "function" ? __values(o) : o[Symbol.iterator](), i = {}, verb("next"), verb("throw"), verb("return"), i[Symbol.asyncIterator] = function () { return this; }, i);
-    function verb(n) { i[n] = o[n] && function (v) { return new Promise(function (resolve, reject) { v = o[n](v), settle(resolve, reject, v.done, v.value); }); }; }
-    function settle(resolve, reject, d, v) { Promise.resolve(v).then(function(v) { resolve({ value: v, done: d }); }, reject); }
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 const core = __importStar(require("@actions/core"));
 const child_process_1 = require("child_process");
 const js_package_manager_helpers_1 = require("../js_package_manager_helpers");
 const helpers_1 = require("../helpers");
 function publishToNPM(args) {
-    var _a, e_1, _b, _c;
-    var _d;
+    var _a;
     return __awaiter(this, void 0, void 0, function* () {
-        const NPM_TOKEN = ((_d = core.getInput('npm-token')) !== null && _d !== void 0 ? _d : '').trim();
+        const NPM_TOKEN = ((_a = core.getInput('npm-token')) !== null && _a !== void 0 ? _a : '').trim();
         if (!(0, helpers_1.hasOIDCEnv)() && NPM_TOKEN === '') {
             throw new Error('Call to NPM Publish without settng npm-token');
         }
+        if (NPM_TOKEN && !/^[A-Za-z0-9_./+~=-]+$/.test(NPM_TOKEN)) {
+            throw new Error('Invalid npm-token input');
+        }
         const pkgManager = yield (0, js_package_manager_helpers_1.identifyPackageManager)(args.workingDir);
-        const addprovenance = args.repo === 'statsig-ai-node' ? '--provenance' : '';
+        const provenanceArgs = args.repo === 'statsig-ai-node' ? ['--provenance'] : [];
         const commands = [
-            `${pkgManager} install`,
-            NPM_TOKEN ? `npm config set //registry.npmjs.org/:_authToken ${NPM_TOKEN}` :
-                'npm config set //registry.npmjs.org/',
+            [pkgManager, ['install']],
+            [
+                'npm',
+                NPM_TOKEN
+                    ? ['config', 'set', '//registry.npmjs.org/:_authToken', NPM_TOKEN]
+                    : ['config', 'set', '//registry.npmjs.org/']
+            ],
             args.repo === 'wizard'
-                ? 'pnpm publish -r'
+                ? ['pnpm', ['publish', '-r']]
                 : args.isStable
-                    ? `npm publish --tag stable ${addprovenance}`
-                    : `npm publish ${addprovenance}`
-        ].filter(Boolean);
+                    ? ['npm', ['publish', '--tag', 'stable', ...provenanceArgs]]
+                    : ['npm', ['publish', ...provenanceArgs]]
+        ];
         const opts = {
             cwd: args.workingDir,
             encoding: 'utf8'
         };
-        try {
-            for (var _e = true, commands_1 = __asyncValues(commands), commands_1_1; commands_1_1 = yield commands_1.next(), _a = commands_1_1.done, !_a; _e = true) {
-                _c = commands_1_1.value;
-                _e = false;
-                const command = _c;
-                console.log(`[${command}] Executing...`);
-                const result = (0, child_process_1.execSync)(command, opts);
-                console.log(`[${command}] Done`, result);
-            }
-        }
-        catch (e_1_1) { e_1 = { error: e_1_1 }; }
-        finally {
-            try {
-                if (!_e && !_a && (_b = commands_1.return)) yield _b.call(commands_1);
-            }
-            finally { if (e_1) throw e_1.error; }
+        for (const [file, commandArgs] of commands) {
+            const command = [file, ...commandArgs].join(' ');
+            console.log(`[${command}] Executing...`);
+            const result = (0, child_process_1.execFileSync)(file, commandArgs, opts);
+            console.log(`[${command}] Done`, result);
         }
         console.log('🎉 NPM Done!');
     });
