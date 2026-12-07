@@ -979,10 +979,10 @@ function publishToNPM(args) {
             encoding: 'utf8'
         };
         for (const [label, file, commandArgs] of commands) {
-            console.log(`[${label}] Executing...`);
+            console.log('[%s] Executing...', label);
             try {
                 const result = (0, child_process_1.execFileSync)(file, commandArgs, opts);
-                console.log(`[${label}] Done`, redactToken(result, NPM_TOKEN));
+                console.log('[%s] Done', label, redactToken(result, NPM_TOKEN));
             }
             catch (error) {
                 const message = error instanceof Error ? error.message : String(error);

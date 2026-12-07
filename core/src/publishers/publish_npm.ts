@@ -46,10 +46,10 @@ export default async function publishToNPM(args: PublishActionArgs) {
   };
 
   for (const [label, file, commandArgs] of commands) {
-    console.log(`[${label}] Executing...`);
+    console.log('[%s] Executing...', label);
     try {
       const result = execFileSync(file, commandArgs, opts);
-      console.log(`[${label}] Done`, redactToken(result, NPM_TOKEN));
+      console.log('[%s] Done', label, redactToken(result, NPM_TOKEN));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const safeError = new Error(
