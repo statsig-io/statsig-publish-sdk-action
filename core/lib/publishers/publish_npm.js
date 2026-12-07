@@ -49,30 +49,50 @@ function publishToNPM(args) {
         const pkgManager = yield (0, js_package_manager_helpers_1.identifyPackageManager)(args.workingDir);
         const provenanceArgs = args.repo === 'statsig-ai-node' ? ['--provenance'] : [];
         const commands = [
-            [pkgManager, ['install']],
+            ['Install dependencies', pkgManager, ['install']],
             [
+                'Configure npm registry',
                 'npm',
                 NPM_TOKEN
                     ? ['config', 'set', '//registry.npmjs.org/:_authToken', NPM_TOKEN]
                     : ['config', 'set', '//registry.npmjs.org/']
             ],
             args.repo === 'wizard'
-                ? ['pnpm', ['publish', '-r']]
+                ? ['Publish packages', 'pnpm', ['publish', '-r']]
                 : args.isStable
-                    ? ['npm', ['publish', '--tag', 'stable', ...provenanceArgs]]
-                    : ['npm', ['publish', ...provenanceArgs]]
+                    ? [
+                        'Publish packages',
+                        'npm',
+                        ['publish', '--tag', 'stable', ...provenanceArgs]
+                    ]
+                    : ['Publish packages', 'npm', ['publish', ...provenanceArgs]]
         ];
         const opts = {
             cwd: args.workingDir,
             encoding: 'utf8'
         };
-        for (const [file, commandArgs] of commands) {
-            const command = [file, ...commandArgs].join(' ');
-            console.log(`[${command}] Executing...`);
-            const result = (0, child_process_1.execFileSync)(file, commandArgs, opts);
-            console.log(`[${command}] Done`, result);
+        for (const [label, file, commandArgs] of commands) {
+            console.log(`[${label}] Executing...`);
+            try {
+                const result = (0, child_process_1.execFileSync)(file, commandArgs, opts);
+                console.log(`[${label}] Done`, redactToken(result, NPM_TOKEN));
+            }
+            catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                const safeError = new Error(`${label} failed: ${redactToken(message, NPM_TOKEN)}`);
+                if (typeof error === 'object' &&
+                    error !== null &&
+                    'status' in error &&
+                    typeof error.status === 'number') {
+                    Object.assign(safeError, { status: error.status });
+                }
+                throw safeError;
+            }
         }
         console.log('🎉 NPM Done!');
     });
 }
 exports.default = publishToNPM;
+function redactToken(text, token) {
+    return token ? text.split(token).join('[REDACTED]') : text;
+}
