@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import KongOctokit from './kong_octokit';
 import { SimpleGit, simpleGit } from 'simple-git';
 import { createGitRepoUrl } from './helpers';
@@ -29,28 +29,37 @@ export default async function backMergeToMain(args: ActionArgs) {
   await git.checkout('main');
   await git.pull('origin', 'main');
 
-  execSync('pnpm install --dir cli', { cwd: dir, stdio: 'inherit' });
+  execFileSync('pnpm', ['install', '--dir', 'cli'], {
+    cwd: dir,
+    stdio: 'inherit'
+  });
 
+  if (!/^v?[0-9][0-9A-Za-z.+-]*$/.test(args.version)) {
+    throw new Error('Invalid release version');
+  }
   const tagToBump = generateTagToBump(args.version);
-  execSync(`./tore bump-version ${tagToBump} --create-branch`, { cwd: dir, stdio: 'inherit' });
+  execFileSync('./tore', ['bump-version', tagToBump, '--create-branch'], {
+    cwd: dir,
+    stdio: 'inherit'
+  });
 
   console.log('Merging release branch back to main');
-  execSync('./tore merge-to-main', { cwd: dir, stdio: 'inherit' });
+  execFileSync('./tore', ['merge-to-main'], { cwd: dir, stdio: 'inherit' });
 }
 
 function generateTagToBump(tag: string) {
-    if (tag.startsWith("v")) {
-      tag = tag.substring(1);
-    }
-  
-    const rcMatch = tag.match(/^(.*)-rc\.(\d+)$/);
-    if (rcMatch) {
-      // if tag is rc, just increment rc number
-      const base = rcMatch[1];
-      const rcNumber = parseInt(rcMatch[2], 10) + 1;
-      return `${base}-rc.${rcNumber}`;
-    } else {
-      // if tag is not rc, add rc.1
-      return `${tag}-rc.1`;
-    }
+  if (tag.startsWith('v')) {
+    tag = tag.substring(1);
+  }
+
+  const rcMatch = tag.match(/^(.*)-rc\.(\d+)$/);
+  if (rcMatch) {
+    // if tag is rc, just increment rc number
+    const base = rcMatch[1];
+    const rcNumber = parseInt(rcMatch[2], 10) + 1;
+    return `${base}-rc.${rcNumber}`;
+  } else {
+    // if tag is not rc, add rc.1
+    return `${tag}-rc.1`;
+  }
 }
