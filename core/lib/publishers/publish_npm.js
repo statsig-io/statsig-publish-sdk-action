@@ -69,7 +69,8 @@ function publishToNPM(args) {
         ];
         const opts = {
             cwd: args.workingDir,
-            encoding: 'utf8'
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe']
         };
         for (const [label, file, commandArgs] of commands) {
             console.log('[%s] Executing...', label);
@@ -78,6 +79,15 @@ function publishToNPM(args) {
                 console.log('[%s] Done', label, redactToken(result, NPM_TOKEN));
             }
             catch (error) {
+                if (typeof error === 'object' && error !== null) {
+                    const { stdout, stderr } = error;
+                    if (stdout) {
+                        console.log('[%s] stdout:', label, redactToken(String(stdout), NPM_TOKEN));
+                    }
+                    if (stderr) {
+                        console.error('[%s] stderr:', label, redactToken(String(stderr), NPM_TOKEN));
+                    }
+                }
                 const message = error instanceof Error ? error.message : String(error);
                 const safeError = new Error(`${label} failed: ${redactToken(message, NPM_TOKEN)}`);
                 if (typeof error === 'object' &&
