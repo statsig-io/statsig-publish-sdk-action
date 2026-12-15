@@ -93,7 +93,13 @@ function validateAndExtractArgsFromPayload(
     throw new SkipActionError('Not a branch on releases/* or betas/*');
   }
 
-  if (baseRef !== 'main' && baseRef !== 'stable' && baseRef !== 'rc') {
+  const allowed = (core.getInput('allowed-base-branches') || 'main,stable,rc')
+    .split(',')
+    .map(branch => branch.trim());
+  if (allowed.some(branch => !['main', 'stable', 'rc'].includes(branch))) {
+    throw new Error('allowed-base-branches may only narrow main,stable,rc');
+  }
+  if (!allowed.includes(baseRef ?? '')) {
     throw new SkipActionError('Pull request not against a valid branch');
   }
 

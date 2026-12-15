@@ -1,6 +1,117 @@
 require('./sourcemap-register.js');/******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
+/***/ 5032:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.applyPreparedFiles = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const rest_1 = __nccwpck_require__(5375);
+const fs_1 = __nccwpck_require__(7147);
+const kong_octokit_1 = __importDefault(__nccwpck_require__(6271));
+const prepared_files_1 = __nccwpck_require__(748);
+// This module consumes data only. It never checks out or executes SDK files.
+function applyPreparedFiles(payload, manifest) {
+    var _a, _b;
+    return __awaiter(this, void 0, void 0, function* () {
+        if ((0, fs_1.statSync)(manifest).size > 21 * 1024 * 1024)
+            throw new Error('Manifest exceeds size limit');
+        const data = (0, prepared_files_1.validatePreparedFiles)(JSON.parse((0, fs_1.readFileSync)(manifest, 'utf8')), payload);
+        if (data.files.length === 0)
+            return;
+        const repositoryId = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.id;
+        if (typeof repositoryId !== 'number')
+            throw new Error('Missing repository ID');
+        const token = yield kong_octokit_1.default.contentsToken(repositoryId);
+        core.setSecret(token);
+        const api = new rest_1.Octokit({ auth: token });
+        const [owner, repo] = data.repository.split('/');
+        const args = { owner, repo };
+        const ref = `heads/${data.branch}`;
+        const current = yield api.git.getRef(Object.assign(Object.assign({}, args), { ref }));
+        if (current.data.object.sha !== data.sha)
+            throw new Error('Pull request head changed; reopen to prepare again');
+        const commit = yield api.git.getCommit(Object.assign(Object.assign({}, args), { commit_sha: data.sha }));
+        const tree = yield api.git.getTree(Object.assign(Object.assign({}, args), { tree_sha: commit.data.tree.sha, recursive: 'true' }));
+        if (tree.data.truncated)
+            throw new Error('Source tree is truncated');
+        const entries = new Map(tree.data.tree.map(entry => [entry.path, entry]));
+        // Validate against the immutable source tree, never against artifact metadata.
+        for (const file of data.files) {
+            const entry = entries.get(file.path);
+            if (!entry ||
+                entry.type !== 'blob' ||
+                !['100644', '100755'].includes(entry.mode)) {
+                throw new Error('Prepared file is not an existing regular source file');
+            }
+            const parts = file.path.split('/');
+            for (let i = 1; i < parts.length; i++) {
+                if (((_b = entries.get(parts.slice(0, i).join('/'))) === null || _b === void 0 ? void 0 : _b.type) !== 'tree') {
+                    throw new Error('Prepared file has an invalid parent');
+                }
+            }
+        }
+        const updates = [];
+        for (const file of data.files) {
+            const blob = yield api.git.createBlob(Object.assign(Object.assign({}, args), { content: file.content, encoding: 'base64' }));
+            updates.push({
+                path: file.path,
+                mode: entries.get(file.path).mode,
+                type: 'blob',
+                sha: blob.data.sha
+            });
+        }
+        const nextTree = yield api.git.createTree(Object.assign(Object.assign({}, args), { base_tree: commit.data.tree.sha, tree: updates }));
+        if (nextTree.data.sha === commit.data.tree.sha)
+            return;
+        const next = yield api.git.createCommit(Object.assign(Object.assign({}, args), { tree: nextTree.data.sha, parents: [data.sha], message: `chore: version synchronized in ${data.files.length} files by bot` }));
+        // Non-force update fails if the branch moved after the check above.
+        yield api.git.updateRef(Object.assign(Object.assign({}, args), { ref, sha: next.data.sha, force: false }));
+    });
+}
+exports.applyPreparedFiles = applyPreparedFiles;
+
+
+/***/ }),
+
 /***/ 1996:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -249,6 +360,19 @@ class KongOctokit {
                 installationId: 36921303,
                 privateKey: token
             }
+        });
+    }
+    static contentsToken(repositoryId) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const result = yield this.get().auth({
+                type: 'installation',
+                repositoryIds: [repositoryId],
+                permissions: { contents: 'write' }
+            });
+            if (!result || typeof result !== 'object' || !('token' in result)) {
+                throw new Error('Unable to obtain repository contents token');
+            }
+            return String(result.token);
         });
     }
     static token() {
@@ -509,210 +633,200 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.prepareForRelease = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const child_process_1 = __nccwpck_require__(2081);
-const simple_git_1 = __nccwpck_require__(3362);
-const helpers_1 = __nccwpck_require__(5008);
-const kong_octokit_1 = __importDefault(__nccwpck_require__(6271));
-const types_1 = __nccwpck_require__(8164);
+const fs_1 = __nccwpck_require__(7147);
+const path_1 = __nccwpck_require__(1017);
 const js_package_manager_helpers_1 = __nccwpck_require__(3744);
-function runNpmInstall(payload) {
-    var _a, _b, _c;
-    return __awaiter(this, void 0, void 0, function* () {
-        const repo = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.name;
-        const branch = (_c = (_b = payload.pull_request) === null || _b === void 0 ? void 0 : _b.head) === null || _c === void 0 ? void 0 : _c.ref;
-        if (!repo || !branch) {
-            throw new Error('Missing required information');
-        }
-        const token = yield kong_octokit_1.default.token();
-        const git = (0, simple_git_1.simpleGit)();
-        const dir = process.cwd() + '/private-sdk';
-        yield git
-            .clone((0, helpers_1.createGitRepoUrl)(token, repo), dir)
-            .then(() => git
-            .cwd(dir)
-            .addConfig('user.name', 'statsig-kong[bot]')
-            .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com'))
-            .then(() => git.checkout(branch));
-        const packageManager = yield (0, js_package_manager_helpers_1.identifyPackageManager)(dir);
-        core.debug(`Running ${packageManager} Install: ${repo} ${branch}`);
-        (0, child_process_1.execSync)(`${packageManager} install`, { cwd: dir });
-        yield git.status().then(status => {
-            if (status.isClean()) {
-                return;
-            }
-            const supported = [
-                'package-lock.json',
-                'pnpm-lock.yaml',
-                'src/SDKVersion.ts'
-            ];
-            const files = status.files
-                .filter(file => supported.includes(file.path))
-                .map(file => file.path);
-            return git
-                .add(files)
-                .then(() => git.commit(`Bot: Updated File/s [${files.join(', ')}]`))
-                .then(() => git.push('origin', branch));
-        });
-    });
-}
-function runJsMonorepoVersionSync(payload) {
-    var _a, _b, _c;
-    return __awaiter(this, void 0, void 0, function* () {
-        const repo = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.name;
-        const branch = (_c = (_b = payload.pull_request) === null || _b === void 0 ? void 0 : _b.head) === null || _c === void 0 ? void 0 : _c.ref;
-        if (!repo || !branch) {
-            throw new Error('Missing required information');
-        }
-        core.debug('Running JS Monorepo Version Sync');
-        const token = yield kong_octokit_1.default.token();
-        const git = (0, simple_git_1.simpleGit)();
-        const dir = process.cwd() + '/private-sdk';
-        yield git
-            .clone((0, helpers_1.createGitRepoUrl)(token, repo), dir)
-            .then(() => git
-            .cwd(dir)
-            .addConfig('user.name', 'statsig-kong[bot]')
-            .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com'))
-            .then(() => git.checkout(branch));
-        (0, child_process_1.execSync)('pnpm install', { cwd: dir });
-        (0, child_process_1.execSync)('pnpm exec nx run statsig:sync-version', {
-            cwd: dir,
-            stdio: 'inherit'
-        });
-        yield git
-            .status()
-            .then(status => {
-            if (status.isClean()) {
-                return;
-            }
-            const supported = [
-                'package.json',
-                'packages/client-core/src/StatsigMetadata.ts',
-                'pnpm-lock.yaml'
-            ];
-            const files = status.files
-                .filter(file => {
-                core.info(`Checking file: ${file.path}`);
-                return supported.some(s => file.path.includes(s));
-            })
-                .map(file => file.path);
-            core.info(`Files to commit: ${files.join(', ')}`);
-            return git
-                .add(files)
-                .then(() => git.commit(`chore: version synchronized in ${files.length} files by bot`))
-                .then(() => git.push('origin', branch));
-        })
-            .catch(err => {
-            core.error(err);
-        });
-    });
-}
-function runServerCoreSyncVersion(payload) {
-    var _a, _b, _c;
-    return __awaiter(this, void 0, void 0, function* () {
-        const repo = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.name;
-        const branch = (_c = (_b = payload.pull_request) === null || _b === void 0 ? void 0 : _b.head) === null || _c === void 0 ? void 0 : _c.ref;
-        if (!repo || !branch) {
-            throw new Error('Missing required information');
-        }
-        core.debug(`Running pnpm sync-version: ${repo} ${branch}`);
-        const token = yield kong_octokit_1.default.token();
-        const git = (0, simple_git_1.simpleGit)();
-        const dir = process.cwd() + '/private-sdk';
-        yield git
-            .clone((0, helpers_1.createGitRepoUrl)(token, repo), dir)
-            .then(() => git
-            .cwd(dir)
-            .addConfig('user.name', 'statsig-kong[bot]')
-            .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com'))
-            .then(() => git.checkout(branch));
-        (0, child_process_1.execSync)('pnpm install --dir cli', { cwd: dir, stdio: 'inherit' });
-        (0, child_process_1.execSync)('./tore sync-version', { cwd: dir, stdio: 'inherit' });
-        yield git.status().then(status => {
-            if (status.isClean()) {
-                return;
-            }
-            const supported = [
-                'package.json',
-                'gradle.properties',
-                'Cargo.lock',
-                'Cargo.toml',
-                'statsig_metadata.rs',
-                'post-install.php',
-                'Directory.Build.props',
-                'main.go',
-                'mix.exs',
-                "CMakeLists.txt"
-            ];
-            const originalCount = status.files.length;
-            const files = status.files
-                .filter(file => supported.some(s => file.path.includes(s)))
-                .map(file => file.path);
-            if (files.length !== originalCount) {
-                console.error('More files changed than expected', status.files.map(f => f.path), files);
-                const err = new Error('More files changed than expected');
-                err.name = 'MissingChangesError';
-                throw err;
-            }
-            return git
-                .add(files)
-                .then(() => git.commit(`Bot: Version synchronized in ${files.length} files`))
-                .then(() => git.push('origin', branch));
-        });
-    });
-}
+const prepared_files_1 = __nccwpck_require__(748);
+const apply_prepared_files_1 = __nccwpck_require__(5032);
+const types_1 = __nccwpck_require__(8164);
+const npmRepos = new Set([
+    'test-sdk-repo-private',
+    'private-js-client-sdk',
+    'private-js-lite',
+    'private-node-js-server-sdk',
+    'private-node-js-lite-server-sdk',
+    'private-react-sdk',
+    'private-react-native',
+    'private-statsig-ai-node',
+    'wizard'
+]);
 function prepareForRelease(payload) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a;
     return __awaiter(this, void 0, void 0, function* () {
-        if (!payload.repository) {
-            throw new Error('Failed to load repository information');
+        const repo = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.name;
+        if (!repo ||
+            (!npmRepos.has(repo) &&
+                repo !== 'private-js-client-monorepo' &&
+                repo !== 'private-statsig-server-core')) {
+            throw new types_1.SkipActionError('Prepare not required for this repository');
         }
-        if (!payload.pull_request) {
-            throw new Error('Failed to load pull_request information');
+        const context = (0, prepared_files_1.preparationContext)(payload);
+        const mode = core.getInput('prepare-mode');
+        if (!['generate', 'apply'].includes(mode)) {
+            throw new Error('Preparation requires separate generate and apply jobs; see README');
         }
-        const baseRef = (_a = payload.pull_request.base) === null || _a === void 0 ? void 0 : _a.ref;
-        if (baseRef === 'rc' &&
-            !((_c = (_b = payload.pull_request.title) === null || _b === void 0 ? void 0 : _b.toLowerCase()) === null || _c === void 0 ? void 0 : _c.endsWith('[rc]'))) {
-            kong_octokit_1.default.get().pulls.update({
-                owner: 'statsig-io',
-                repo: payload.repository.name,
-                title: `${payload.pull_request.title} [rc]`,
-                pull_number: payload.pull_request.number
-            });
+        const manifest = core.getInput('prepare-manifest', { required: true });
+        if (mode === 'apply') {
+            yield (0, apply_prepared_files_1.applyPreparedFiles)(payload, manifest);
+            return;
         }
-        switch ((_d = payload.repository) === null || _d === void 0 ? void 0 : _d.name) {
-            case 'test-sdk-repo-private':
-            case 'private-js-client-sdk':
-            case 'private-js-lite':
-            case 'private-node-js-server-sdk':
-            case 'private-node-js-lite-server-sdk':
-            case 'private-react-sdk':
-            case 'private-react-native':
-            case 'private-statsig-ai-node':
-            case 'wizard':
-                return runNpmInstall(payload);
-            case 'private-js-client-monorepo':
-                return runJsMonorepoVersionSync(payload);
-            case 'private-statsig-server-core':
-                return runServerCoreSyncVersion(payload);
-            case 'private-dart-sdk':
-            case 'private-python-sdk':
-            case 'private-go-sdk':
-            case 'private-statsig-ai-python':
-            case 'private-statsig-ai-java':
-                throw new types_1.SkipActionError(`Prepare not neccessary for repository: ${(_f = (_e = payload.repository) === null || _e === void 0 ? void 0 : _e.name) !== null && _f !== void 0 ? _f : null}`);
-            default:
-                throw new types_1.SkipActionError(`Prepare not supported for repository: ${(_h = (_g = payload.repository) === null || _g === void 0 ? void 0 : _g.name) !== null && _h !== void 0 ? _h : null}`);
+        // These checks catch a misconfigured caller before any SDK code is started.
+        if ([
+            'kong-private-key',
+            'npm-token',
+            'pypi-token',
+            'pypi-beta-token',
+            'rubygems-key',
+            'cargo-token'
+        ].some(name => core.getInput(name)) ||
+            process.env.ACTIONS_ID_TOKEN_REQUEST_URL ||
+            process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
+            [
+                'GH_APP_PRIVATE_KEY',
+                'GH_TOKEN',
+                'GITHUB_TOKEN',
+                'NODE_AUTH_TOKEN',
+                'NPM_TOKEN',
+                'OPENSSL_PRIVATE_KEY'
+            ].some(name => process.env[name])) {
+            throw new Error('Generate must run in a job without release credentials or OIDC');
         }
+        const dir = core.getInput('prepare-directory') || process.cwd();
+        const git = (args) => (0, child_process_1.execFileSync)('git', args, { cwd: dir, encoding: 'utf8' });
+        if (git(['rev-parse', 'HEAD']).trim() !== context.sha) {
+            throw new Error('Checkout does not match the pull request head');
+        }
+        // Snapshot tracked, supported files before running any package commands.
+        const paths = git(['ls-files', '-z'])
+            .split('\0')
+            .filter(p => p && (0, prepared_files_1.supportedPath)(repo, p));
+        const originals = new Map(paths.map(p => [p, (0, fs_1.readFileSync)((0, path_1.join)(dir, p))]));
+        const run = (command, args) => (0, child_process_1.execFileSync)(command, args, { cwd: dir, stdio: 'inherit' });
+        if (repo === 'private-js-client-monorepo') {
+            run('pnpm', ['install']);
+            run('pnpm', ['exec', 'nx', 'run', 'statsig:sync-version']);
+        }
+        else if (repo === 'private-statsig-server-core') {
+            run('pnpm', ['install', '--dir', 'cli']);
+            run('./tore', ['sync-version']);
+        }
+        else {
+            run(yield (0, js_package_manager_helpers_1.identifyPackageManager)(dir), ['install']);
+        }
+        if (repo === 'private-statsig-server-core') {
+            const changed = git(['diff', '--name-only', '-z', 'HEAD']).split('\0');
+            const untracked = git([
+                'ls-files',
+                '--others',
+                '--exclude-standard',
+                '-z'
+            ]).split('\0');
+            if ([...changed, ...untracked].some(path => path && !(0, prepared_files_1.supportedPath)(repo, path))) {
+                throw new Error('More files changed than expected');
+            }
+        }
+        const files = [];
+        for (const path of paths) {
+            if (!(0, fs_1.lstatSync)((0, path_1.join)(dir, path)).isFile()) {
+                throw new Error('Prepared files must be regular files');
+            }
+            const content = (0, fs_1.readFileSync)((0, path_1.join)(dir, path));
+            if (!content.equals(originals.get(path))) {
+                files.push({ path, content: content.toString('base64') });
+            }
+        }
+        const result = Object.assign(Object.assign({}, context), { files });
+        (0, fs_1.writeFileSync)(manifest, JSON.stringify(result));
+        core.info(`Prepared ${files.length} files`);
     });
 }
 exports.prepareForRelease = prepareForRelease;
+
+
+/***/ }),
+
+/***/ 748:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.validatePreparedFiles = exports.supportedPath = exports.preparationContext = void 0;
+function preparationContext(payload) {
+    var _a, _b, _c, _d, _e, _f, _g, _h;
+    const repository = (_a = payload.repository) === null || _a === void 0 ? void 0 : _a.full_name;
+    const branch = (_c = (_b = payload.pull_request) === null || _b === void 0 ? void 0 : _b.head) === null || _c === void 0 ? void 0 : _c.ref;
+    const sha = (_e = (_d = payload.pull_request) === null || _d === void 0 ? void 0 : _d.head) === null || _e === void 0 ? void 0 : _e.sha;
+    if (typeof repository !== 'string' ||
+        !repository.startsWith('statsig-io/') ||
+        ((_h = (_g = (_f = payload.pull_request) === null || _f === void 0 ? void 0 : _f.head) === null || _g === void 0 ? void 0 : _g.repo) === null || _h === void 0 ? void 0 : _h.full_name) !== repository ||
+        typeof branch !== 'string' ||
+        !/^(releases|betas)\/[A-Za-z0-9._/-]+$/.test(branch) ||
+        typeof sha !== 'string' ||
+        !/^[a-f0-9]{40}$/.test(sha)) {
+        throw new Error('Preparation requires a same-repository release pull request');
+    }
+    return { repository, branch, sha };
+}
+exports.preparationContext = preparationContext;
+function supportedPath(repo, path) {
+    if (typeof path !== 'string' ||
+        path
+            .split('/')
+            .some(p => !p || p === '.' || p === '..' || p.startsWith('.')) ||
+        /[\\\x00-\x1f\x7f]/.test(path))
+        return false;
+    if (repo === 'private-js-client-monorepo') {
+        return (path === 'package.json' ||
+            path === 'pnpm-lock.yaml' ||
+            path === 'packages/client-core/src/StatsigMetadata.ts' ||
+            /^packages\/[^/]+\/package\.json$/.test(path));
+    }
+    if (repo === 'private-statsig-server-core') {
+        return /(^|\/)(package\.json|gradle\.properties|Cargo\.lock|Cargo\.toml|statsig_metadata\.rs|post-install\.php|Directory\.Build\.props|main\.go|mix\.exs|CMakeLists\.txt)$/.test(path);
+    }
+    return [
+        'package-lock.json',
+        'pnpm-lock.yaml',
+        'yarn.lock',
+        'src/SDKVersion.ts'
+    ].includes(path);
+}
+exports.supportedPath = supportedPath;
+function validatePreparedFiles(value, payload) {
+    const expected = preparationContext(payload);
+    const data = value;
+    const repo = payload.repository.name;
+    if (!data ||
+        data.repository !== expected.repository ||
+        data.branch !== expected.branch ||
+        data.sha !== expected.sha ||
+        !Array.isArray(data.files) ||
+        data.files.length > 500) {
+        throw new Error('Prepared manifest does not match the pull request');
+    }
+    const seen = new Set();
+    let bytes = 0;
+    for (const file of data.files) {
+        if (!file ||
+            !supportedPath(repo, file.path) ||
+            seen.has(file.path) ||
+            typeof file.content !== 'string' ||
+            Buffer.from(file.content, 'base64').toString('base64') !== file.content) {
+            throw new Error('Unexpected prepared file');
+        }
+        seen.add(file.path);
+        bytes += file.content.length;
+    }
+    if (bytes > 20 * 1024 * 1024)
+        throw new Error('Prepared files exceed size limit');
+    return data;
+}
+exports.validatePreparedFiles = validatePreparedFiles;
 
 
 /***/ }),
@@ -1320,7 +1434,13 @@ function validateAndExtractArgsFromPayload(payload) {
             !(isAIRepo && headRef.startsWith('betas/')))) {
         throw new types_1.SkipActionError('Not a branch on releases/* or betas/*');
     }
-    if (baseRef !== 'main' && baseRef !== 'stable' && baseRef !== 'rc') {
+    const allowed = (core.getInput('allowed-base-branches') || 'main,stable,rc')
+        .split(',')
+        .map(branch => branch.trim());
+    if (allowed.some(branch => !['main', 'stable', 'rc'].includes(branch))) {
+        throw new Error('allowed-base-branches may only narrow main,stable,rc');
+    }
+    if (!allowed.includes(baseRef !== null && baseRef !== void 0 ? baseRef : '')) {
         throw new types_1.SkipActionError('Pull request not against a valid branch');
     }
     if (((_m = payload.pull_request) === null || _m === void 0 ? void 0 : _m.merged) !== true) {

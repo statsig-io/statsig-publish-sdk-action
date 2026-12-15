@@ -5,7 +5,20 @@ author: 'Statsig'
 inputs:
   kong-private-key:
     description: 'The private key required to run the Kong Github App'
-    required: true
+    required: false
+
+  allowed-base-branches:
+    description: 'Comma-separated release bases, limited to main,stable,rc'
+    default: 'main,stable,rc'
+
+  prepare-mode:
+    description: 'For opened/reopened PRs: generate in a credential-free job, apply in a separate job'
+
+  prepare-directory:
+    description: 'SDK checkout directory for generate only'
+
+  prepare-manifest:
+    description: 'JSON file to write (generate) or read (apply)'
 
   npm-token:
     description: 'The NPM Access Token'

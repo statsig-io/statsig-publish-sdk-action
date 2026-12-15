@@ -1,253 +1,125 @@
 import * as core from '@actions/core';
 import { WebhookPayload } from '@actions/github/lib/interfaces';
-import { execSync } from 'child_process';
-import { SimpleGit, simpleGit } from 'simple-git';
-import { createGitRepoUrl } from './helpers';
-import KongOctokit from './kong_octokit';
-import { SkipActionError } from './types';
+import { execFileSync } from 'child_process';
+import { lstatSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { identifyPackageManager } from './js_package_manager_helpers';
+import {
+  preparationContext,
+  supportedPath,
+  PreparedFiles
+} from './prepared_files';
+import { applyPreparedFiles } from './apply_prepared_files';
+import { SkipActionError } from './types';
 
-async function runNpmInstall(payload: WebhookPayload) {
-  const repo = payload.repository?.name;
-  const branch = payload.pull_request?.head?.ref;
-
-  if (!repo || !branch) {
-    throw new Error('Missing required information');
-  }
-
-  const token = await KongOctokit.token();
-  const git: SimpleGit = simpleGit();
-  const dir = process.cwd() + '/private-sdk';
-
-  await git
-    .clone(createGitRepoUrl(token, repo), dir)
-    .then(() =>
-      git
-        .cwd(dir)
-        .addConfig('user.name', 'statsig-kong[bot]')
-        .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com')
-    )
-    .then(() => git.checkout(branch));
-
-  const packageManager = await identifyPackageManager(dir);
-
-  core.debug(`Running ${packageManager} Install: ${repo} ${branch}`);
-
-  execSync(`${packageManager} install`, { cwd: dir });
-
-  await git.status().then(status => {
-    if (status.isClean()) {
-      return;
-    }
-
-    const supported = [
-      'package-lock.json',
-      'pnpm-lock.yaml',
-      'src/SDKVersion.ts'
-    ];
-    const files = status.files
-      .filter(file => supported.includes(file.path))
-      .map(file => file.path);
-
-    return git
-      .add(files)
-      .then(() => git.commit(`Bot: Updated File/s [${files.join(', ')}]`))
-      .then(() => git.push('origin', branch));
-  });
-}
-
-async function runJsMonorepoVersionSync(payload: WebhookPayload) {
-  const repo = payload.repository?.name;
-  const branch = payload.pull_request?.head?.ref;
-
-  if (!repo || !branch) {
-    throw new Error('Missing required information');
-  }
-
-  core.debug('Running JS Monorepo Version Sync');
-
-  const token = await KongOctokit.token();
-  const git: SimpleGit = simpleGit();
-  const dir = process.cwd() + '/private-sdk';
-
-  await git
-    .clone(createGitRepoUrl(token, repo), dir)
-    .then(() =>
-      git
-        .cwd(dir)
-        .addConfig('user.name', 'statsig-kong[bot]')
-        .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com')
-    )
-    .then(() => git.checkout(branch));
-
-  execSync('pnpm install', { cwd: dir });
-  execSync('pnpm exec nx run statsig:sync-version', {
-    cwd: dir,
-    stdio: 'inherit'
-  });
-
-  await git
-    .status()
-    .then(status => {
-      if (status.isClean()) {
-        return;
-      }
-
-      const supported = [
-        'package.json',
-        'packages/client-core/src/StatsigMetadata.ts',
-        'pnpm-lock.yaml'
-      ];
-      const files = status.files
-        .filter(file => {
-          core.info(`Checking file: ${file.path}`);
-          return supported.some(s => file.path.includes(s));
-        })
-        .map(file => file.path);
-
-      core.info(`Files to commit: ${files.join(', ')}`);
-
-      return git
-        .add(files)
-        .then(() =>
-          git.commit(
-            `chore: version synchronized in ${files.length} files by bot`
-          )
-        )
-        .then(() => git.push('origin', branch));
-    })
-    .catch(err => {
-      core.error(err);
-    });
-}
-
-async function runServerCoreSyncVersion(payload: WebhookPayload) {
-  const repo = payload.repository?.name;
-  const branch = payload.pull_request?.head?.ref;
-
-  if (!repo || !branch) {
-    throw new Error('Missing required information');
-  }
-
-  core.debug(`Running pnpm sync-version: ${repo} ${branch}`);
-
-  const token = await KongOctokit.token();
-  const git: SimpleGit = simpleGit();
-  const dir = process.cwd() + '/private-sdk';
-
-  await git
-    .clone(createGitRepoUrl(token, repo), dir)
-    .then(() =>
-      git
-        .cwd(dir)
-        .addConfig('user.name', 'statsig-kong[bot]')
-        .addConfig('user.email', 'statsig-kong[bot]@users.noreply.github.com')
-    )
-    .then(() => git.checkout(branch));
-
-  execSync('pnpm install --dir cli', { cwd: dir, stdio: 'inherit' });
-  execSync('./tore sync-version', { cwd: dir, stdio: 'inherit' });
-
-  await git.status().then(status => {
-    if (status.isClean()) {
-      return;
-    }
-
-    const supported = [
-      'package.json',
-      'gradle.properties',
-      'Cargo.lock',
-      'Cargo.toml',
-      'statsig_metadata.rs',
-      'post-install.php',
-      'Directory.Build.props',
-      'main.go',
-      'mix.exs',
-      "CMakeLists.txt"
-    ];
-
-    const originalCount = status.files.length;
-    const files = status.files
-      .filter(file => supported.some(s => file.path.includes(s)))
-      .map(file => file.path);
-
-    if (files.length !== originalCount) {
-      console.error(
-        'More files changed than expected',
-        status.files.map(f => f.path),
-        files
-      );
-
-      const err = new Error('More files changed than expected');
-      err.name = 'MissingChangesError';
-      throw err;
-    }
-
-    return git
-      .add(files)
-      .then(() =>
-        git.commit(`Bot: Version synchronized in ${files.length} files`)
-      )
-      .then(() => git.push('origin', branch));
-  });
-}
+const npmRepos = new Set([
+  'test-sdk-repo-private',
+  'private-js-client-sdk',
+  'private-js-lite',
+  'private-node-js-server-sdk',
+  'private-node-js-lite-server-sdk',
+  'private-react-sdk',
+  'private-react-native',
+  'private-statsig-ai-node',
+  'wizard'
+]);
 
 export async function prepareForRelease(payload: WebhookPayload) {
-  if (!payload.repository) {
-    throw new Error('Failed to load repository information');
-  }
-
-  if (!payload.pull_request) {
-    throw new Error('Failed to load pull_request information');
-  }
-
-  const baseRef = payload.pull_request.base?.ref;
+  const repo = payload.repository?.name;
   if (
-    baseRef === 'rc' &&
-    !payload.pull_request.title?.toLowerCase()?.endsWith('[rc]')
+    !repo ||
+    (!npmRepos.has(repo) &&
+      repo !== 'private-js-client-monorepo' &&
+      repo !== 'private-statsig-server-core')
   ) {
-    KongOctokit.get().pulls.update({
-      owner: 'statsig-io',
-      repo: payload.repository.name,
-      title: `${payload.pull_request.title} [rc]`,
-      pull_number: payload.pull_request.number
-    });
+    throw new SkipActionError('Prepare not required for this repository');
   }
-
-  switch (payload.repository?.name) {
-    case 'test-sdk-repo-private':
-    case 'private-js-client-sdk':
-    case 'private-js-lite':
-    case 'private-node-js-server-sdk':
-    case 'private-node-js-lite-server-sdk':
-    case 'private-react-sdk':
-    case 'private-react-native':
-    case 'private-statsig-ai-node':
-    case 'wizard':
-      return runNpmInstall(payload);
-
-    case 'private-js-client-monorepo':
-      return runJsMonorepoVersionSync(payload);
-
-    case 'private-statsig-server-core':
-      return runServerCoreSyncVersion(payload);
-
-    case 'private-dart-sdk':
-    case 'private-python-sdk':
-    case 'private-go-sdk':
-    case 'private-statsig-ai-python':
-    case 'private-statsig-ai-java':
-      throw new SkipActionError(
-        `Prepare not neccessary for repository: ${
-          payload.repository?.name ?? null
-        }`
-      );
-
-    default:
-      throw new SkipActionError(
-        `Prepare not supported for repository: ${
-          payload.repository?.name ?? null
-        }`
-      );
+  const context = preparationContext(payload);
+  const mode = core.getInput('prepare-mode');
+  if (!['generate', 'apply'].includes(mode)) {
+    throw new Error(
+      'Preparation requires separate generate and apply jobs; see README'
+    );
   }
+  const manifest = core.getInput('prepare-manifest', { required: true });
+  if (mode === 'apply') {
+    await applyPreparedFiles(payload, manifest);
+    return;
+  }
+  // These checks catch a misconfigured caller before any SDK code is started.
+  if (
+    [
+      'kong-private-key',
+      'npm-token',
+      'pypi-token',
+      'pypi-beta-token',
+      'rubygems-key',
+      'cargo-token'
+    ].some(name => core.getInput(name)) ||
+    process.env.ACTIONS_ID_TOKEN_REQUEST_URL ||
+    process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
+    [
+      'GH_APP_PRIVATE_KEY',
+      'GH_TOKEN',
+      'GITHUB_TOKEN',
+      'NODE_AUTH_TOKEN',
+      'NPM_TOKEN',
+      'OPENSSL_PRIVATE_KEY'
+    ].some(name => process.env[name])
+  ) {
+    throw new Error(
+      'Generate must run in a job without release credentials or OIDC'
+    );
+  }
+  const dir = core.getInput('prepare-directory') || process.cwd();
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+  if (git(['rev-parse', 'HEAD']).trim() !== context.sha) {
+    throw new Error('Checkout does not match the pull request head');
+  }
+  // Snapshot tracked, supported files before running any package commands.
+  const paths = git(['ls-files', '-z'])
+    .split('\0')
+    .filter(p => p && supportedPath(repo, p));
+  const originals = new Map(paths.map(p => [p, readFileSync(join(dir, p))]));
+  const run = (command: string, args: string[]) =>
+    execFileSync(command, args, { cwd: dir, stdio: 'inherit' });
+  if (repo === 'private-js-client-monorepo') {
+    run('pnpm', ['install']);
+    run('pnpm', ['exec', 'nx', 'run', 'statsig:sync-version']);
+  } else if (repo === 'private-statsig-server-core') {
+    run('pnpm', ['install', '--dir', 'cli']);
+    run('./tore', ['sync-version']);
+  } else {
+    run(await identifyPackageManager(dir), ['install']);
+  }
+  if (repo === 'private-statsig-server-core') {
+    const changed = git(['diff', '--name-only', '-z', 'HEAD']).split('\0');
+    const untracked = git([
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '-z'
+    ]).split('\0');
+    if (
+      [...changed, ...untracked].some(
+        path => path && !supportedPath(repo, path)
+      )
+    ) {
+      throw new Error('More files changed than expected');
+    }
+  }
+  const files: PreparedFiles['files'] = [];
+  for (const path of paths) {
+    if (!lstatSync(join(dir, path)).isFile()) {
+      throw new Error('Prepared files must be regular files');
+    }
+    const content = readFileSync(join(dir, path));
+    if (!content.equals(originals.get(path)!)) {
+      files.push({ path, content: content.toString('base64') });
+    }
+  }
+  const result: PreparedFiles = { ...context, files };
+  writeFileSync(manifest, JSON.stringify(result));
+  core.info(`Prepared ${files.length} files`);
 }

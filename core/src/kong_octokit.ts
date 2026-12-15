@@ -19,6 +19,18 @@ export default abstract class KongOctokit {
     });
   }
 
+  static async contentsToken(repositoryId: number): Promise<string> {
+    const result = await this.get().auth({
+      type: 'installation',
+      repositoryIds: [repositoryId],
+      permissions: { contents: 'write' }
+    });
+    if (!result || typeof result !== 'object' || !('token' in result)) {
+      throw new Error('Unable to obtain repository contents token');
+    }
+    return String((result as Record<string, unknown>).token);
+  }
+
   static async token(): Promise<string> {
     return this.get()
       .auth({ type: 'installation' })

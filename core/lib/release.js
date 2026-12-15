@@ -101,7 +101,13 @@ function validateAndExtractArgsFromPayload(payload) {
             !(isAIRepo && headRef.startsWith('betas/')))) {
         throw new types_1.SkipActionError('Not a branch on releases/* or betas/*');
     }
-    if (baseRef !== 'main' && baseRef !== 'stable' && baseRef !== 'rc') {
+    const allowed = (core.getInput('allowed-base-branches') || 'main,stable,rc')
+        .split(',')
+        .map(branch => branch.trim());
+    if (allowed.some(branch => !['main', 'stable', 'rc'].includes(branch))) {
+        throw new Error('allowed-base-branches may only narrow main,stable,rc');
+    }
+    if (!allowed.includes(baseRef !== null && baseRef !== void 0 ? baseRef : '')) {
         throw new types_1.SkipActionError('Pull request not against a valid branch');
     }
     if (((_m = payload.pull_request) === null || _m === void 0 ? void 0 : _m.merged) !== true) {

@@ -5,7 +5,20 @@ author: 'Statsig'
 inputs:
   kong-private-key:
     description: 'The private key required to run the Kong Github App'
-    required: true
+    required: false
+
+  allowed-base-branches:
+    description: 'Comma-separated release bases, limited to main,stable,rc'
+    default: 'main,stable,rc'
+
+  prepare-mode:
+    description: 'For opened/reopened PRs: generate in a credential-free job, apply in a separate job'
+
+  prepare-directory:
+    description: 'SDK checkout directory for generate only'
+
+  prepare-manifest:
+    description: 'JSON file to write (generate) or read (apply)'
 
   npm-token:
     description: 'The NPM Access Token'
@@ -75,6 +88,10 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/core/dist/index.js"
       env:
+        INPUT_PREPARE-MODE: ${{ inputs.prepare-mode }}
+        INPUT_PREPARE-DIRECTORY: ${{ inputs.prepare-directory }}
+        INPUT_PREPARE-MANIFEST: ${{ inputs.prepare-manifest }}
+        INPUT_ALLOWED-BASE-BRANCHES: ${{ inputs.allowed-base-branches }}
         INPUT_KONG-PRIVATE-KEY: ${{ inputs.kong-private-key }}
         INPUT_NPM-TOKEN: ${{ inputs.npm-token }}
         INPUT_PYPI-TOKEN: ${{ inputs.pypi-token }}

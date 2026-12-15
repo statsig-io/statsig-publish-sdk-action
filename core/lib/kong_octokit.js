@@ -50,6 +50,19 @@ class KongOctokit {
             }
         });
     }
+    static contentsToken(repositoryId) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const result = yield this.get().auth({
+                type: 'installation',
+                repositoryIds: [repositoryId],
+                permissions: { contents: 'write' }
+            });
+            if (!result || typeof result !== 'object' || !('token' in result)) {
+                throw new Error('Unable to obtain repository contents token');
+            }
+            return String(result.token);
+        });
+    }
     static token() {
         return __awaiter(this, void 0, void 0, function* () {
             return this.get()
