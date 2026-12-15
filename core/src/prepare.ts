@@ -1,6 +1,6 @@
 import * as core from '@actions/core';
 import { WebhookPayload } from '@actions/github/lib/interfaces';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import { lstatSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { identifyPackageManager } from './js_package_manager_helpers';
@@ -23,6 +23,29 @@ const npmRepos = new Set([
   'private-statsig-ai-node',
   'wizard'
 ]);
+
+// Catch persisted checkout authentication before starting any package command.
+// Git filters locally and its output is discarded, even on errors.
+function checkCheckout(dir: string): void {
+  for (const pattern of [
+    [
+      '^http(\\..*)?\\.extraheader$|^credential(\\..*)?\\.helper$|^core\\.sshcommand$'
+    ],
+    ['^remote\\..*\\.(push)?url$', '^[Hh][Tt][Tt][Pp][Ss]?://[^/]*@']
+  ]) {
+    const result = spawnSync(
+      'git',
+      ['config', '--local', '--includes', '--get-regexp', ...pattern],
+      { cwd: dir, stdio: 'ignore' }
+    );
+    // git config returns 1 when no matching configuration was found.
+    if (result.status !== 1) {
+      throw new Error(
+        'Generate requires a checkout with persist-credentials: false'
+      );
+    }
+  }
+}
 
 export async function prepareForRelease(payload: WebhookPayload) {
   const repo = payload.repository?.name;
@@ -60,6 +83,7 @@ export async function prepareForRelease(payload: WebhookPayload) {
     process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
     [
       'GH_APP_PRIVATE_KEY',
+      'KONG_GH_APP_PRIVATE_KEY',
       'GH_TOKEN',
       'GITHUB_TOKEN',
       'NODE_AUTH_TOKEN',
@@ -72,6 +96,7 @@ export async function prepareForRelease(payload: WebhookPayload) {
     );
   }
   const dir = core.getInput('prepare-directory') || process.cwd();
+  checkCheckout(dir);
   const git = (args: string[]) =>
     execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
   if (git(['rev-parse', 'HEAD']).trim() !== context.sha) {

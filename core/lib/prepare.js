@@ -52,6 +52,22 @@ const npmRepos = new Set([
     'private-statsig-ai-node',
     'wizard'
 ]);
+// Catch persisted checkout authentication before starting any package command.
+// Git filters locally and its output is discarded, even on errors.
+function checkCheckout(dir) {
+    for (const pattern of [
+        [
+            '^http(\\..*)?\\.extraheader$|^credential(\\..*)?\\.helper$|^core\\.sshcommand$'
+        ],
+        ['^remote\\..*\\.(push)?url$', '^[Hh][Tt][Tt][Pp][Ss]?://[^/]*@']
+    ]) {
+        const result = (0, child_process_1.spawnSync)('git', ['config', '--local', '--includes', '--get-regexp', ...pattern], { cwd: dir, stdio: 'ignore' });
+        // git config returns 1 when no matching configuration was found.
+        if (result.status !== 1) {
+            throw new Error('Generate requires a checkout with persist-credentials: false');
+        }
+    }
+}
 function prepareForRelease(payload) {
     var _a;
     return __awaiter(this, void 0, void 0, function* () {
@@ -85,6 +101,7 @@ function prepareForRelease(payload) {
             process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
             [
                 'GH_APP_PRIVATE_KEY',
+                'KONG_GH_APP_PRIVATE_KEY',
                 'GH_TOKEN',
                 'GITHUB_TOKEN',
                 'NODE_AUTH_TOKEN',
@@ -94,6 +111,7 @@ function prepareForRelease(payload) {
             throw new Error('Generate must run in a job without release credentials or OIDC');
         }
         const dir = core.getInput('prepare-directory') || process.cwd();
+        checkCheckout(dir);
         const git = (args) => (0, child_process_1.execFileSync)('git', args, { cwd: dir, encoding: 'utf8' });
         if (git(['rev-parse', 'HEAD']).trim() !== context.sha) {
             throw new Error('Checkout does not match the pull request head');
